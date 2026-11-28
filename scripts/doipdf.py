@@ -42,10 +42,10 @@ UA = {
 
 # Sci-Hub mirrors, best first. Override with DOIPDF_MIRRORS (comma separated).
 DEFAULT_MIRRORS = [
-    "https://sci-hub.box",
-    "https://www.sci-hub.ren",
-    "https://sci-hub.ru",
-    "https://sci-hub.wf",
+    "https://sci-hub.box",     # most reliable as of Nov 2026
+    "https://sci-hub.ru",      # same catalogue, /storage/twin/ paths
+    "https://sci-hub.st",      # rate-limits under load; keep as backup
+    "https://sci-hub.wf",      # often serves a browser challenge
 ]
 
 # Politeness email for Unpaywall / Crossref. Unpaywall requires one.
@@ -103,6 +103,34 @@ def has_extractable_text(path: pathlib.Path, min_chars: int = MIN_TEXT_CHARS) ->
     except subprocess.TimeoutExpired:
         return False
     return len(out.decode("utf-8", "ignore").strip()) >= min_chars
+
+
+def proxy_env_vars() -> list[str]:
+    """Proxy env vars that are set in this process."""
+    found = []
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                "http_proxy", "https_proxy", "all_proxy"):
+        if os.environ.get(var):
+            found.append(var)
+    return found
+
+
+def proxy_warning() -> str:
+    """Warn loudly when a proxy is configured but we deliberately ignore it.
+
+    The single most common "Sci-Hub is blocked by Cloudflare" report is
+    actually a proxy in the path: mirrors answer 403 with a ~900 byte page
+    instead of the article. We bypass proxies on purpose, but a user shell
+    that exports one will still hit this when testing by hand.
+    """
+    vars_set = proxy_env_vars()
+    if not vars_set:
+        return ""
+    return (
+        f"note: {', '.join(vars_set)} detected but ignored "
+        f"(doipdf talks to these hosts directly; going through a proxy "
+        f"usually returns a 403 stub instead of the article)"
+    )
 
 
 def verified(path: pathlib.Path) -> bool:
@@ -416,6 +444,10 @@ def main(argv=None) -> int:
         return 2
 
     started = time.time()
+
+    warning = proxy_warning()
+    if warning and not args.json:
+        print(warning + "\n")
 
     # One DOI: walk the full mirror list, there is no time pressure.
     # Many DOIs: quick mode by default, so a 400-item batch takes minutes.

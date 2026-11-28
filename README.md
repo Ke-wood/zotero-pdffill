@@ -72,15 +72,32 @@ Override mirrors with `DOIPDF_MIRRORS` (comma-separated), set a contact address 
 
 | Mirror | Status |
 |---|---|
-| `sci-hub.box` | ⚠️ Intermittent — 403s and anti-bot pages come and go |
-| `www.sci-hub.ren` | ⚠️ Works but takes 60–90s per article |
-| `sci-hub.ru` | ⚠️ Often serves a verification page |
-| `sci-hub.wf` | ⚠️ Often "Checking your browser" |
+| `sci-hub.box` | ✅ Good — article page + PDF, ~13s per paper |
+| `sci-hub.ru` | ✅ Good — same catalogue, `/storage/twin/` paths |
+| `sci-hub.st` | ✅ Good as of late Nov — `/storage/zero/` paths |
+| `www.sci-hub.ren` | ⚠️ Unreachable at times; 60–90s when alive |
+| `sci-hub.wf` | ⚠️ "Checking your browser" — needs a real browser |
 | `sci-hub.se` | ❌ Unreachable |
-| `sci-hub.st` | ❌ 403 DDoS-Guard |
 
-Mirror health changes weekly. If everything fails, check them by hand before assuming the tool
-is broken — and see `references/troubleshooting.md`.
+**If a mirror returns 403, check your proxy first.** This is the most common false alarm:
+going through a proxy (Clash, corporate VPN) makes mirrors return a ~900-byte stub instead of
+the article. Direct connections work fine. `doipdf` bypasses proxies deliberately via
+`trust_env=False`, and warns you when it spots one in the environment:
+
+```
+note: HTTPS_PROXY, https_proxy detected but ignored (doipdf talks to these hosts
+directly; going through a proxy usually returns a 403 stub instead of the article)
+```
+
+Mirror health genuinely does change week to week. Verify by hand before assuming the code broke:
+
+```bash
+curl -s -o /dev/null -w "%{http_code} %{size_download}B\n" \
+  -A "Mozilla/5.0 Chrome/131" "https://sci-hub.box/10.1186/s12302-016-0084-7"
+# 200 + ~27 KB = article page, mirror is fine
+# 403 + ~900 B = proxy in the path
+# 200 + ~9 KB  = browser challenge, retire that mirror
+```
 
 ---
 
